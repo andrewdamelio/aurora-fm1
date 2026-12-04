@@ -1,0 +1,56 @@
+# AURORA for RemoteFM1: builds aurora_fm1-X.Y.rfm1 (tools/build_rfm1.sh) and checks it (FM1VST's rfm1_check.py and
+# rfm1_run). Run it by hand (Actions > rfm1 > Run workflow, a version optional), or it runs on a tag vX.Y and then attaches
+# the file to that release once release.yml has published it.
+name: rfm1
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "version in the file (default: the latest tag's)"
+        required: false
+  push:
+    tags: ["v*"]
+    branches: ["rfm1"]
+permissions:
+  contents: write
+jobs:
+  rfm1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install Pillow fonttools
+      - name: Emscripten 6.0.13
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.13
+          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.13
+      - name: Build and check the .rfm1
+        run: |
+          set -eu
+          . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          VER="${{ github.event.inputs.version }}"
+          case "$GITHUB_REF" in refs/tags/v*) VER="${GITHUB_REF_NAME#v}" ;; esac
+          [ -n "$VER" ] || VER="$(git describe --tags --abbrev=0 | sed 's/^v//')"
+          sh tools/build_rfm1.sh "$VER"
+          sha256sum build/aurora_fm1-*.rfm1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfm1
+          path: build/aurora_fm1-*.rfm1
+          if-no-files-found: error
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 40); do   # (release.yml publishes the release: wait for it, up to 20 min)
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$GITHUB_REF_NAME" build/aurora_fm1-*.rfm1 --clobber --repo "$GITHUB_REPOSITORY"
