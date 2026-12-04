@@ -5,6 +5,7 @@
 #   tools/build_rfm1.sh [X.Y]          -> build/aurora_fm1-X.Y.rfm1 (default version: dev)
 #   GRIMM_REF    the GR!MM commit to build on (tools/build_fwsc.sh's)
 #   FM1VST_REF   FM1VST's branch rfm1-manager at a tested commit (its .rfm1 toolchain)
+#   RFM1_CMAKE_ARGS  more FM1VST options (the interpreter's speed: -DFM1_RFM1_LTO=ON -DFM1_RFM1_POST_OPT=-O3 ..)
 #   needs Emscripten 6.0.13 (emcc, emnm, wasm-opt on PATH), CMake 3.22+, Python 3 with Pillow and fontTools
 set -e
 cd "$(dirname "$0")/.."
@@ -38,7 +39,7 @@ rm -rf "$F/cores/aurora_fm1"
 ln -s "$ROOT" "$F/cores/aurora_fm1"
 
 cmake -S "$F" -B build/rfm1-cmake -DFM1_RFM1_ONLY=ON -DFM1_PUBLIC_BUILD=ON -DFM1_ONLY_CORES=aurora_fm1 \
-      -DFM1_RFM1_TKDEMO=OFF -DAURORA_RFM1_VERSION="$VER"
+      -DFM1_RFM1_TKDEMO=OFF -DAURORA_RFM1_VERSION="$VER" $RFM1_CMAKE_ARGS
 cmake --build build/rfm1-cmake --target rfm1_aurora_fm1 rfm1_run -j"$(nproc 2>/dev/null || echo 4)"
 OUT="build/rfm1-cmake/rfm1/aurora_fm1-$VER.rfm1"
 python3 -I "$F/tools/rfm1_check.py" "$OUT"

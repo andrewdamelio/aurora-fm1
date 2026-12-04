@@ -8,6 +8,9 @@ on:
       version:
         description: "version in the file (default: the latest tag's)"
         required: false
+      cmake_args:
+        description: "more FM1VST options (speed experiments)"
+        required: false
   push:
     tags: ["v*"]
     branches: ["rfm1"]
@@ -37,7 +40,8 @@ jobs:
           VER="${{ github.event.inputs.version }}"
           case "$GITHUB_REF" in refs/tags/v*) VER="${GITHUB_REF_NAME#v}" ;; esac
           [ -n "$VER" ] || VER="$(git describe --tags --abbrev=0 | sed 's/^v//')"
-          sh tools/build_rfm1.sh "$VER"
+          RFM1_CMAKE_ARGS="${{ github.event.inputs.cmake_args }}" sh tools/build_rfm1.sh "$VER"
+          build/rfm1-cmake/rfm1_run --seconds 20 --profile build/aurora_fm1-*.rfm1 | tee -a "$GITHUB_STEP_SUMMARY" || true
           sha256sum build/aurora_fm1-*.rfm1 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -54,3 +58,19 @@ jobs:
             sleep 30
           done
           gh release upload "$GITHUB_REF_NAME" build/aurora_fm1-*.rfm1 --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Publish it on the branch rfm1-files (a direct link for a phone)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.event.inputs.cmake_args == '' }}
+        run: |
+          set -eu
+          f="$(ls build/aurora_fm1-*.rfm1)"
+          d="$RUNNER_TEMP/files"
+          git clone -q --branch rfm1-files "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" "$d" 2>/dev/null || {
+            git init -q -b rfm1-files "$d"
+            git -C "$d" remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"
+          }
+          rm -f "$d"/*.rfm1
+          cp "$f" "$d/"
+          printf 'AURORA for RemoteFM1, built by the rfm1 workflow from %s (%s).\n' "$GITHUB_SHA" "$(cd build && sha256sum aurora_fm1-*.rfm1)" > "$d/README.md"
+          git -C "$d" add -A
+          git -C "$d" -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "aurora_fm1 .rfm1 from $GITHUB_SHA" || exit 0
+          git -C "$d" push -q origin rfm1-files
