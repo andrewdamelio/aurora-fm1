@@ -108,4 +108,10 @@ static void fm1core_aur_render(int32_t *o, uint32_t frames, int32_t master_q12)
 #define FM1CORE_DG_OTA_C "ota.c"
 #define FM1CORE_DG_SYSEX_IN(p, n) fm1core_aur_sx_in((p), (n))
 
+/* idle: nothing. The family's idle copies the screen and the LEDs out as frame does, which costs a 115 KB compare (and,
+ * as AURORA draws a strip every 3 ms, mostly a copy) every device millisecond: over half the time in an interpreter
+ * (rfm1_run --profile). frame, every 15 ms, still does it; AURORA's own frames are 50 ms apart (FRAME_MS) */
+#define fm1core_dg_idle fm1core_dg_idle_family
 #include "dinghy_glue.h"
+#undef fm1core_dg_idle
+void fm1core_dg_idle(void) {}
